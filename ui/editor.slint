@@ -1,0 +1,2787 @@
+// "HUD Óptica Táctica | v2.0.0" — On-demand Slint visual editor (Layer 2)
+// Destroyed completely when closed/minimized to tray so Layer 1 stays ~2 MB RAM / 0.0% CPU.
+
+export struct ProfileItem {
+    id: string,
+    name: string,
+    exe: string,
+    active: bool,
+    is-default: bool,
+    enabled: bool,
+}
+
+export struct FavoriteItem {
+    id: string,
+    name: string,
+    code: string,
+    preview: image,
+}
+
+export struct OpenWindowItem {
+    title: string,
+    executable: string,
+}
+
+export struct SwatchItem {
+    hex: string,
+    col: color,
+}
+
+// Modern pill switch with smooth slide animation
+component TacticalToggle inherits Rectangle {
+    in property <string> label;
+    in property <bool> checked: false;
+    callback toggled();
+
+    height: 24px;
+    background: transparent;
+
+    HorizontalLayout {
+        spacing: 8px;
+
+        Text {
+            text: root.label;
+            color: root.checked ? #E6EDF3 : #8B94A6;
+            font-size: 10px;
+            font-weight: 600;
+            letter-spacing: 0.5px;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            min-width: 0px;
+            overflow: elide;
+            animate color { duration: 140ms; easing: ease-out; }
+        }
+
+        Rectangle {
+            width: 34px;
+            height: 18px;
+            y: 3px;
+            border-radius: 9px;
+            background: root.checked ? #2BFF88 : #262C38;
+            border-width: 1px;
+            border-color: root.checked ? #2BFF88 : #343C4C;
+            animate background, border-color { duration: 150ms; easing: ease-out; }
+
+            Rectangle {
+                width: 12px;
+                height: 12px;
+                border-radius: 6px;
+                y: 3px;
+                x: root.checked ? 19px : 3px;
+                background: root.checked ? #0B120E : #9BA3B4;
+                animate x, background { duration: 150ms; easing: ease-out; }
+            }
+        }
+    }
+
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.toggled(); }
+    }
+}
+
+// Compact pill switch for per-profile ON/OFF in the left sidebar
+component MiniSwitch inherits Rectangle {
+    in property <bool> checked: true;
+    callback toggled();
+
+    width: 26px;
+    height: 14px;
+    border-radius: 7px;
+    background: root.checked ? #2BFF88 : #262C38;
+    border-width: 1px;
+    border-color: root.checked ? #2BFF88 : #384152;
+    animate background, border-color { duration: 140ms; easing: ease-out; }
+
+    Rectangle {
+        width: 10px;
+        height: 10px;
+        border-radius: 5px;
+        y: 2px;
+        x: root.checked ? 14px : 2px;
+        background: root.checked ? #0B120E : #8B94A6;
+        animate x, background { duration: 140ms; easing: ease-out; }
+    }
+
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.toggled(); }
+    }
+}
+
+// Rounded tactical button with smooth hover/active animation
+component HudButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    in property <bool> danger: false;
+    callback clicked();
+
+    height: 24px;
+    border-radius: 6px;
+    background: root.active
+        ? (btn-touch.has-hover ? #1A3327 : #14281F)
+        : (btn-touch.has-hover ? #232834 : #12151C);
+    border-width: 1px;
+    border-color: root.danger
+        ? (btn-touch.has-hover ? #FF4D4D : #5C2328)
+        : (root.active ? #2BFF88 : (btn-touch.has-hover ? #414B5E : #272D3A));
+    animate background, border-color { duration: 120ms; easing: ease-out; }
+
+    Text {
+        text: root.label;
+        color: root.danger
+            ? #FF6B6B
+            : (root.active ? #2BFF88 : (btn-touch.has-hover ? #FFFFFF : #C9D1DC));
+        font-size: 9.5px;
+        font-weight: 700;
+        letter-spacing: 0.5px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        overflow: elide;
+        animate color { duration: 120ms; easing: ease-out; }
+    }
+
+    btn-touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Icon + label shape tile (matches v2.0.0 mockup)
+component ShapeTile inherits Rectangle {
+    in property <string> glyph;
+    in property <string> label;
+    in property <bool> active: false;
+    callback clicked();
+
+    height: 36px;
+    border-radius: 8px;
+    background: root.active
+        ? #162B22
+        : (st-touch.has-hover ? #232836 : #13161E);
+    border-width: 1px;
+    border-color: root.active
+        ? #2BFF88
+        : (st-touch.has-hover ? #3E485B : #262C39);
+    animate background, border-color { duration: 130ms; easing: ease-out; }
+
+    VerticalLayout {
+        padding-top: 4px;
+        padding-bottom: 4px;
+        spacing: 1px;
+        alignment: center;
+
+        Text {
+            text: root.glyph;
+            color: root.active ? #2BFF88 : (st-touch.has-hover ? #FFFFFF : #C9D1DC);
+            font-size: 13px;
+            font-weight: 700;
+            horizontal-alignment: center;
+        }
+        Text {
+            text: root.label;
+            color: root.active ? #2BFF88 : #8B94A6;
+            font-size: 8.5px;
+            font-weight: 700;
+            letter-spacing: 0.5px;
+            horizontal-alignment: center;
+        }
+    }
+
+    st-touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Precision slider with rounded track, circular animated handle, AND compact 2-way synced
+// numeric TextInput with strict [minimum, maximum] clamping and Tab navigation.
+component TacticalSlider inherits Rectangle {
+    in property <string> label;
+    in property <string> unit: "";
+    in property <int> minimum: 0;
+    in property <int> maximum: 100;
+    in-out property <int> value: 0;
+    in property <bool> bipolar: false;
+    callback changed(int);
+
+    height: 28px;
+    background: transparent;
+
+    property <float> norm: (root.maximum > root.minimum)
+        ? clamp((root.value - root.minimum) / (root.maximum - root.minimum), 0.0, 1.0)
+        : 0.0;
+    property <float> zero-norm: (root.maximum > root.minimum && root.minimum < 0 && root.maximum > 0)
+        ? clamp((0 - root.minimum) / (root.maximum - root.minimum), 0.0, 1.0)
+        : 0.0;
+    property <int> max-chars: (root.maximum >= 100 || root.minimum <= -10) ? 3 : 2;
+
+    changed value => {
+        if (!num-in.has-focus) {
+            num-in.text = root.value;
+        }
+    }
+
+    HorizontalLayout {
+        spacing: 8px;
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 3px;
+            alignment: center;
+
+            Text {
+                text: root.label;
+                color: num-in.has-focus || touch.pressed ? #E6EDF3 : #8B94A6;
+                font-size: 9.5px;
+                font-weight: 600;
+                letter-spacing: 0.6px;
+                vertical-alignment: center;
+                overflow: elide;
+                animate color { duration: 120ms; }
+            }
+
+            track := Rectangle {
+                height: 14px;
+                background: transparent;
+
+                Rectangle {
+                    y: (parent.height - 4px) / 2;
+                    width: 100%;
+                    height: 4px;
+                    border-radius: 2px;
+                    background: #262C38;
+                }
+
+                Rectangle {
+                    y: (parent.height - 4px) / 2;
+                    height: 4px;
+                    border-radius: 2px;
+                    background: #2BFF88;
+                    x: root.bipolar
+                        ? (min(root.norm, root.zero-norm) * parent.width)
+                        : 0px;
+                    width: root.bipolar
+                        ? (abs(root.norm - root.zero-norm) * parent.width)
+                        : (root.norm * parent.width);
+                }
+
+                Rectangle {
+                    x: clamp(root.norm * (parent.width - 12px), 0px, parent.width - 12px);
+                    y: 1px;
+                    width: 12px;
+                    height: 12px;
+                    border-radius: 6px;
+                    background: touch.pressed || touch.has-hover ? #2BFF88 : #E6EDF3;
+                    border-width: 1.5px;
+                    border-color: #12151C;
+                    animate background { duration: 110ms; easing: ease-out; }
+                }
+
+                touch := TouchArea {
+                    width: 100%;
+                    height: 100%;
+                    mouse-cursor: pointer;
+
+                    function apply-x(mx: length) {
+                        let ratio = clamp(mx / parent.width, 0.0, 1.0);
+                        let next = root.minimum + round(ratio * (root.maximum - root.minimum));
+                        num-in.clear-focus();
+                        num-in.text = next;
+                        if (next != root.value) {
+                            root.value = next;
+                            root.changed(next);
+                        }
+                    }
+
+                    pointer-event(ev) => {
+                        if (ev.button == PointerEventButton.left && ev.kind == PointerEventKind.down) {
+                            self.apply-x(self.mouse-x);
+                        }
+                    }
+
+                    moved => {
+                        if (self.pressed) {
+                            self.apply-x(self.mouse-x);
+                        }
+                    }
+                }
+            }
+        }
+
+        // Compact numeric input box fitted to max digits, clipped and strictly clamped
+        Rectangle {
+            width: (root.max-chars == 3 ? 34px : 28px) + (root.unit == "" ? 0px : (root.unit == "px" ? 16px : 11px));
+            height: 22px;
+            y: 4px;
+            border-radius: 6px;
+            background: #11141B;
+            border-width: 1px;
+            border-color: num-in.has-focus ? #2BFF88 : #262C39;
+            clip: true;
+            animate border-color { duration: 120ms; }
+
+            HorizontalLayout {
+                padding-left: 4px;
+                padding-right: 4px;
+                spacing: 2px;
+
+                num-in := TextInput {
+                    horizontal-stretch: 1;
+                    min-width: 0px;
+                    height: 100%;
+                    text: root.value;
+                    color: #E6EDF3;
+                    font-size: 10px;
+                    font-weight: 600;
+                    single-line: true;
+                    horizontal-alignment: right;
+                    vertical-alignment: center;
+                    input-type: root.minimum < 0 ? InputType.text : InputType.number;
+
+                    changed has-focus => {
+                        if (!self.has-focus) {
+                            if (self.text.is-float()) {
+                                let clamped = clamp(round(self.text.to-float()), root.minimum, root.maximum);
+                                if (clamped != root.value) {
+                                    root.value = clamped;
+                                    root.changed(clamped);
+                                }
+                            }
+                            self.text = root.value;
+                        }
+                    }
+
+                    edited => {
+                        if (self.text == "" || (root.minimum < 0 && self.text == "-")) {
+                            return;
+                        }
+                        if (self.text.is-float()) {
+                            let raw = round(self.text.to-float());
+                            let clamped = clamp(raw, root.minimum, root.maximum);
+                            if (raw > root.maximum) {
+                                self.text = clamped;
+                            } else if (root.minimum < 0 && raw < root.minimum) {
+                                self.text = clamped;
+                            } else if (raw == 0 && self.text != "0") {
+                                self.text = "0";
+                            }
+                            if (clamped != root.value) {
+                                root.value = clamped;
+                                root.changed(clamped);
+                            }
+                        } else {
+                            self.text = root.value;
+                        }
+                    }
+
+                    accepted => {
+                        if (self.text.is-float()) {
+                            let clamped = clamp(round(self.text.to-float()), root.minimum, root.maximum);
+                            if (clamped != root.value) {
+                                root.value = clamped;
+                                root.changed(clamped);
+                            }
+                        }
+                        self.text = root.value;
+                    }
+                }
+
+                if (root.unit != "") : Text {
+                    text: root.unit;
+                    color: #6B7487;
+                    font-size: 8.5px;
+                    vertical-alignment: center;
+                }
+            }
+        }
+    }
+}
+
+export component EditorWindow inherits Window {
+    title: "ZeroCrosshair — HUD Óptica Táctica v2.0.0";
+    width: 1020px;
+    height: 716px;
+    no-frame: true;
+    background: #101319;
+
+    in property <string> mono-font: "Consolas";
+    default-font-family: root.mono-font;
+
+    // Profiles & Favorites
+    in property <[ProfileItem]> profiles: [];
+    in property <[FavoriteItem]> favorites: [];
+    in-out property <string> fav-name-text: "";
+    in property <bool> overlay-enabled: true;
+    in property <string> engine-status: "EN REPOSO · 0.0% CPU";
+
+    // Center live optical viewport
+    in property <image> preview-image;
+    in property <int> preview-bg-mode: 0;
+    in property <string> center-readout: "CENTRO: 0, 0";
+    in property <string> size-readout: "CRUZ · 64×64";
+    in property <string> png-warning: "";
+
+    // Right configuration column tabs (0 = FORMA, 1 = ESTILO, 2 = FAVS, 3 = FPS, 4 = SISTEMA)
+    in-out property <int> active-tab: 0;
+
+    // Forma properties
+    in property <int> shape-index: 0;
+    in property <string> png-label: "SIN PNG SELECCIONADO";
+    in-out property <int> val-png-scale: 100;
+    in property <bool> link-lengths: true;
+    in-out property <int> val-length: 12;
+    in-out property <int> val-length-v: 12;
+    in-out property <int> val-thickness: 2;
+    in-out property <int> val-gap: 4;
+    in-out property <int> val-rotation: 0;
+    in-out property <int> val-scale-x: 100;
+    in-out property <int> val-scale-y: 100;
+    in-out property <int> val-opacity: 100;
+    in-out property <int> val-offset-x: 0;
+    in-out property <int> val-offset-y: 0;
+
+    // Estilo properties
+    in property <[SwatchItem]> swatches: [
+        { hex: "#2BFF88", col: #2BFF88 },
+        { hex: "#00E5FF", col: #00E5FF },
+        { hex: "#FF4D4D", col: #FF4D4D },
+        { hex: "#FFE600", col: #FFE600 },
+        { hex: "#FF00FF", col: #FF00FF },
+        { hex: "#FFFFFF", col: #FFFFFF },
+    ];
+    in-out property <string> hex-text: "#2BFF88";
+    in property <bool> center-dot: true;
+    in-out property <int> val-dot-size: 2;
+    in-out property <int> val-dot-opacity: 100;
+    in property <bool> dot-round: false;
+    in-out property <int> val-outline: 1;
+    in-out property <int> val-outline-opacity: 100;
+    in property <[SwatchItem]> outline-swatches: [
+        { hex: "#000000", col: #000000 },
+        { hex: "#1A1A1A", col: #1A1A1A },
+        { hex: "#FFFFFF", col: #FFFFFF },
+    ];
+    in property <string> outline-hex-text: "#000000";
+    in property <bool> outer-ring: false;
+    in-out property <int> val-ring-radius: 16;
+    in-out property <int> val-ring-thickness: 2;
+
+    // FPS HUD properties
+    in property <bool> fps-enabled: false;
+    in property <bool> fps-etw-ready: false;
+    in property <bool> fps-etw-outdated: false;
+    in property <string> fps-etw-status: "INSTALÁ EL SERVICIO FPS (1 VEZ)";
+    in property <string> fps-probe-msg: "";
+    in property <bool> fps-gamebar-alive: false;
+    in property <int> fps-position: 0;
+    in property <bool> fps-show-label: true;
+    in property <int> fps-label-position: 1;
+    in-out property <int> val-fps-size: 18;
+    in-out property <string> fps-hex-text: "#2BFF88";
+    in-out property <int> val-fps-opacity: 100;
+    in property <bool> fps-bg-enabled: true;
+    in-out property <string> fps-bg-hex-text: "#0A0C0E";
+    in-out property <int> val-fps-bg-opacity: 70;
+    in property <[SwatchItem]> fps-bg-swatches: [
+        { hex: "#0A0C0E", col: #0A0C0E },
+        { hex: "#000000", col: #000000 },
+        { hex: "#141B22", col: #141B22 },
+        { hex: "#1F1014", col: #1F1014 },
+        { hex: "#0C1F14", col: #0C1F14 },
+        { hex: "#FFFFFF", col: #FFFFFF },
+    ];
+
+    // Sistema properties
+    in property <int> backend-kind: 0;
+    in property <bool> gamebar-installed: true;
+    in property <bool> gamebar-alive: false;
+    in property <string> gamebar-probe-msg: "";
+    in-out property <bool> gamebar-wizard-open: false;
+    in property <string> monitor-label: "MON 1 · 1920×1080";
+    in property <bool> hide-on-ads: false;
+    in property <bool> auto-hide-desktop: false;
+    in property <bool> auto-detect-games: true;
+    in property <bool> autostart-windows: false;
+
+    // Share code block
+    in-out property <string> share-code-text: "";
+    in property <string> share-feedback: "";
+    in property <bool> share-feedback-error: false;
+
+    // Link Game inline modal
+    in-out property <bool> link-modal-open: false;
+    in property <[OpenWindowItem]> open-windows: [];
+    in-out property <string> custom-exe-text: "";
+    in-out property <string> custom-name-text: "";
+
+    // Callbacks
+    callback drag-window();
+    callback minimize-to-tray();
+    callback close-to-tray();
+
+    callback select-profile(string);
+    callback toggle-profile-enabled(string);
+    callback delete-profile(string);
+    callback open-link-modal();
+    callback refresh-open-windows();
+    callback link-game-profile(string, string);
+
+    callback pin-favorite(string);
+    callback apply-favorite(string);
+    callback copy-favorite-code(string);
+    callback delete-favorite(string);
+
+    callback toggle-overlay();
+    callback select-shape(int);
+    callback browse-png();
+    callback set-png-scale(int);
+    callback toggle-link-lengths();
+    callback set-length(int);
+    callback set-length-v(int);
+    callback set-thickness(int);
+    callback set-gap(int);
+    callback set-rotation(int);
+    callback set-scale-x(int);
+    callback set-scale-y(int);
+    callback reset-scales();
+    callback set-opacity(int);
+    callback set-offset-x(int);
+    callback set-offset-y(int);
+    callback reset-offsets();
+
+    callback apply-preset(string);
+    callback select-color-hex(string);
+    callback toggle-center-dot();
+    callback set-dot-size(int);
+    callback set-dot-opacity(int);
+    callback toggle-dot-round();
+    callback set-outline(int);
+    callback set-outline-opacity(int);
+    callback select-outline-color-hex(string);
+    callback toggle-outer-ring();
+    callback set-ring-radius(int);
+    callback set-ring-thickness(int);
+
+    callback select-backend-kind(int);
+    callback refresh-gamebar-status();
+    callback open-gamebar-overlay();
+    callback install-gamebar-store();
+    callback install-fps-service();
+    callback toggle-fps-enabled();
+    callback select-fps-position(int);
+    callback toggle-fps-show-label();
+    callback select-fps-label-position(int);
+    callback set-fps-size(int);
+    callback select-fps-color-hex(string);
+    callback set-fps-opacity(int);
+    callback toggle-fps-bg-enabled();
+    callback select-fps-bg-color-hex(string);
+    callback set-fps-bg-opacity(int);
+    callback cycle-monitor();
+    callback toggle-hide-ads();
+    callback toggle-auto-hide-desktop();
+    callback toggle-auto-detect-games();
+    callback toggle-autostart-windows();
+    callback set-preview-bg(int);
+    callback copy-share-code();
+    callback import-share-code(string);
+
+    // Global keyboard shortcuts inside the editor (Ctrl+1..5, Ctrl+D Fav, Ctrl+B Fondo, Esc)
+    FocusScope {
+        width: 100%;
+        height: 100%;
+
+        key-pressed(ev) => {
+            if (ev.text == Key.Escape) {
+                if (root.gamebar-wizard-open) {
+                    root.gamebar-wizard-open = false;
+                    return accept;
+                }
+                if (root.link-modal-open) {
+                    root.link-modal-open = false;
+                    return accept;
+                }
+                root.close-to-tray();
+                return accept;
+            }
+            if (ev.modifiers.control) {
+                if (ev.text == "1") { root.active-tab = 0; return accept; }
+                if (ev.text == "2") { root.active-tab = 1; return accept; }
+                if (ev.text == "3") { root.active-tab = 2; return accept; }
+                if (ev.text == "4") { root.active-tab = 3; return accept; }
+                if (ev.text == "5") { root.active-tab = 4; return accept; }
+                if (ev.text == "d" || ev.text == "D") {
+                    root.pin-favorite(root.fav-name-text);
+                    return accept;
+                }
+                if (ev.text == "b" || ev.text == "B") {
+                    root.set-preview-bg(mod(root.preview-bg-mode + 1, 3));
+                    return accept;
+                }
+            }
+            reject
+        }
+
+        // Outer modern dark chassis
+        Rectangle {
+            width: 100%;
+            height: 100%;
+            background: #101319;
+            border-width: 1px;
+            border-color: #242A36;
+
+            VerticalLayout {
+                // =============================================================
+                // TOP TITLE BAR (v2.0.0 mockup style)
+                // =============================================================
+                Rectangle {
+                    height: 40px;
+                    background: #151821;
+
+                    Rectangle {
+                        y: parent.height - 1px;
+                        width: 100%;
+                        height: 1px;
+                        background: #232936;
+                    }
+
+                    HorizontalLayout {
+                        padding-left: 14px;
+                        padding-right: 12px;
+                        spacing: 10px;
+
+                        Rectangle {
+                            horizontal-stretch: 1;
+                            background: transparent;
+
+                            TouchArea {
+                                pointer-event(ev) => {
+                                    if (ev.button == PointerEventButton.left && ev.kind == PointerEventKind.down) {
+                                        root.drag-window();
+                                    }
+                                }
+                            }
+
+                            HorizontalLayout {
+                                alignment: start;
+                                spacing: 8px;
+
+                                // Subtle tactical status dot
+                                Rectangle {
+                                    width: 8px;
+                                    height: 8px;
+                                    y: 16px;
+                                    border-radius: 4px;
+                                    background: root.overlay-enabled ? #2BFF88 : #FF4D4D;
+                                    animate background { duration: 160ms; }
+                                }
+                                Text {
+                                    text: "ZERO CROSSHAIR  ·  HUD ÓPTICA TÁCTICA";
+                                    color: #EEF2F7;
+                                    font-size: 11px;
+                                    font-weight: 700;
+                                    letter-spacing: 1.0px;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            width: 28px;
+                            height: 24px;
+                            y: 8px;
+                            border-radius: 6px;
+                            background: min-touch.has-hover ? #252B39 : #1A1E29;
+                            border-width: 1px;
+                            border-color: min-touch.has-hover ? #3E485D : #272D3B;
+                            animate background, border-color { duration: 110ms; }
+
+                            Text {
+                                text: "–";
+                                color: #E6EDF3;
+                                font-size: 13px;
+                                font-weight: 700;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+
+                            min-touch := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.minimize-to-tray(); }
+                            }
+                        }
+
+                        Rectangle {
+                            width: 28px;
+                            height: 24px;
+                            y: 8px;
+                            border-radius: 6px;
+                            background: close-touch.has-hover ? #3D181E : #1A1E29;
+                            border-width: 1px;
+                            border-color: close-touch.has-hover ? #FF4D4D : #272D3B;
+                            animate background, border-color { duration: 110ms; }
+
+                            Text {
+                                text: "×";
+                                color: close-touch.has-hover ? #FF6B6B : #E6EDF3;
+                                font-size: 14px;
+                                font-weight: 700;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+
+                            close-touch := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.close-to-tray(); }
+                            }
+                        }
+                    }
+                }
+
+                // =============================================================
+                // MAIN 3-COLUMN MODERN CARD LAYOUT
+                // =============================================================
+                HorizontalLayout {
+                    vertical-stretch: 1;
+                    padding: 12px;
+                    spacing: 12px;
+
+                    // ---------------------------------------------------------
+                    // COLUMN 1: PERFILES (with active green dot + ON/OFF switch)
+                    // ---------------------------------------------------------
+                    VerticalLayout {
+                        width: 218px;
+                        spacing: 10px;
+
+                        Rectangle {
+                            vertical-stretch: 1;
+                            border-radius: 10px;
+                            background: #171B24;
+                            border-width: 1px;
+                            border-color: #252B38;
+
+                            VerticalLayout {
+                                padding: 10px;
+                                spacing: 8px;
+
+                                HorizontalLayout {
+                                    height: 24px;
+                                    Text {
+                                        text: "PERFILES";
+                                        color: #9BA3B4;
+                                        font-size: 10px;
+                                        font-weight: 700;
+                                        letter-spacing: 1.1px;
+                                        vertical-alignment: center;
+                                        horizontal-stretch: 1;
+                                    }
+
+                                    Rectangle {
+                                        width: 24px;
+                                        height: 24px;
+                                        border-radius: 6px;
+                                        background: add-touch.has-hover ? #1A3327 : #202532;
+                                        border-width: 1px;
+                                        border-color: add-touch.has-hover ? #2BFF88 : #2F3748;
+                                        animate background, border-color { duration: 120ms; }
+
+                                        Text {
+                                            text: "+";
+                                            color: add-touch.has-hover ? #2BFF88 : #E6EDF3;
+                                            font-size: 14px;
+                                            font-weight: 700;
+                                            horizontal-alignment: center;
+                                            vertical-alignment: center;
+                                        }
+
+                                        add-touch := TouchArea {
+                                            mouse-cursor: pointer;
+                                            clicked => { root.open-link-modal(); }
+                                        }
+                                    }
+                                }
+
+                                Rectangle { height: 1px; background: #232936; }
+
+                                Flickable {
+                                    vertical-stretch: 1;
+                                    interactive: true;
+                                    content-height: profile-list.preferred-height;
+
+                                    profile-list := VerticalLayout {
+                                        width: 196px;
+                                        alignment: start;
+                                        spacing: 5px;
+
+                                        for item in root.profiles : Rectangle {
+                                            height: 44px;
+                                            border-radius: 8px;
+                                            background: item.active
+                                                ? #222836
+                                                : (row-touch.has-hover ? #1C202C : #12151D);
+                                            border-width: 1px;
+                                            border-color: item.active ? #364156 : #222835;
+                                            animate background, border-color { duration: 130ms; easing: ease-out; }
+
+                                            row-touch := TouchArea {
+                                                mouse-cursor: pointer;
+                                                clicked => { root.select-profile(item.id); }
+                                            }
+
+                                            HorizontalLayout {
+                                                padding-left: 9px;
+                                                padding-right: 7px;
+                                                spacing: 6px;
+
+                                                // Green active selection indicator dot
+                                                Rectangle {
+                                                    width: 7px;
+                                                    height: 7px;
+                                                    y: 18.5px;
+                                                    border-radius: 3.5px;
+                                                    background: item.active ? #2BFF88 : #303746;
+                                                    animate background { duration: 140ms; }
+                                                }
+
+                                                VerticalLayout {
+                                                    horizontal-stretch: 1;
+                                                    min-width: 0px;
+                                                    alignment: center;
+                                                    spacing: 1px;
+
+                                                    Text {
+                                                        text: item.name;
+                                                        color: !item.enabled
+                                                            ? #5A6275
+                                                            : (item.active ? #FFFFFF : #B8C0CF);
+                                                        font-size: 10.5px;
+                                                        font-weight: item.active ? 700 : 600;
+                                                        letter-spacing: 0.5px;
+                                                        overflow: elide;
+                                                    }
+                                                    Text {
+                                                        text: item.exe == "" ? "perfil global" : item.exe;
+                                                        color: item.enabled ? #6E778A : #474E5E;
+                                                        font-size: 8.5px;
+                                                        overflow: elide;
+                                                    }
+                                                }
+
+                                                // Per-profile ON/OFF switch
+                                                MiniSwitch {
+                                                    y: 15px;
+                                                    checked: item.enabled;
+                                                    toggled => { root.toggle-profile-enabled(item.id); }
+                                                }
+
+                                                if (!item.is-default) : Rectangle {
+                                                    width: 16px;
+                                                    height: 16px;
+                                                    y: 14px;
+                                                    border-radius: 4px;
+                                                    background: del-touch.has-hover ? #3D181E : transparent;
+                                                    animate background { duration: 110ms; }
+
+                                                    Text {
+                                                        text: "×";
+                                                        color: del-touch.has-hover ? #FF6B6B : #555E70;
+                                                        font-size: 11px;
+                                                        horizontal-alignment: center;
+                                                        vertical-alignment: center;
+                                                    }
+
+                                                    del-touch := TouchArea {
+                                                        mouse-cursor: pointer;
+                                                        clicked => { root.delete-profile(item.id); }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Bottom-left idle status card (matches mockup)
+                        Rectangle {
+                            height: 44px;
+                            border-radius: 10px;
+                            background: #171B24;
+                            border-width: 1px;
+                            border-color: #252B38;
+
+                            HorizontalLayout {
+                                padding-left: 12px;
+                                padding-right: 12px;
+                                spacing: 8px;
+
+                                Rectangle {
+                                    width: 7px;
+                                    height: 7px;
+                                    y: 18.5px;
+                                    border-radius: 3.5px;
+                                    background: root.overlay-enabled ? #2BFF88 : #6E778A;
+                                    animate background { duration: 140ms; }
+                                }
+
+                                Text {
+                                    text: root.engine-status;
+                                    color: #9BA3B4;
+                                    font-size: 9px;
+                                    font-weight: 600;
+                                    letter-spacing: 0.3px;
+                                    vertical-alignment: center;
+                                    horizontal-stretch: 1;
+                                    min-width: 0px;
+                                    overflow: elide;
+                                }
+
+                                Text {
+                                    text: "v2.0.0";
+                                    color: #555E70;
+                                    font-size: 8.5px;
+                                    font-weight: 600;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                    }
+
+                    // ---------------------------------------------------------
+                    // COLUMN 2: VISTA PREVIA (Dotted optical canvas card)
+                    // ---------------------------------------------------------
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        border-radius: 10px;
+                        background: #171B24;
+                        border-width: 1px;
+                        border-color: #252B38;
+                        clip: true;
+
+                        Image {
+                            width: 100%;
+                            height: 100%;
+                            source: root.preview-image;
+                            image-fit: fill;
+                            image-rendering: smooth;
+                        }
+
+                        Text {
+                            x: 14px;
+                            y: 12px;
+                            text: "VISTA PREVIA";
+                            color: root.preview-bg-mode == 2 ? #3A424E : #9BA3B4;
+                            font-size: 10px;
+                            font-weight: 700;
+                            letter-spacing: 1.0px;
+                        }
+
+                        Text {
+                            x: parent.width - self.width - 14px;
+                            y: 12px;
+                            text: root.center-readout;
+                            color: root.preview-bg-mode == 2 ? #3A424E : #6E778A;
+                            font-size: 9.5px;
+                            font-weight: 600;
+                            letter-spacing: 0.5px;
+                        }
+
+                        if (root.png-warning != "") : Rectangle {
+                            x: 14px;
+                            y: 36px;
+                            width: parent.width - 28px;
+                            height: 24px;
+                            border-radius: 6px;
+                            background: #2B1216;
+                            border-width: 1px;
+                            border-color: #FF4D4D;
+
+                            Text {
+                                text: root.png-warning;
+                                color: #FF6B6B;
+                                font-size: 10px;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+
+                        // Floating bottom controls (OSC | MED | CLA + Size pill, matches mockup)
+                        HorizontalLayout {
+                            x: 14px;
+                            y: parent.height - 36px;
+                            width: parent.width - 28px;
+                            height: 24px;
+                            spacing: 6px;
+
+                            Rectangle { horizontal-stretch: 1; background: transparent; }
+
+                            Rectangle {
+                                width: 132px;
+                                height: 24px;
+                                border-radius: 6px;
+                                background: #12151DCC;
+                                border-width: 1px;
+                                border-color: #2A3140;
+
+                                HorizontalLayout {
+                                    padding: 2px;
+                                    spacing: 2px;
+
+                                    for mode in [
+                                        { idx: 0, label: "OSC" },
+                                        { idx: 1, label: "MED" },
+                                        { idx: 2, label: "CLA" },
+                                    ] : Rectangle {
+                                        horizontal-stretch: 1;
+                                        border-radius: 4px;
+                                        background: root.preview-bg-mode == mode.idx ? #252C3B : transparent;
+                                        animate background { duration: 120ms; }
+
+                                        Text {
+                                            text: mode.label;
+                                            color: root.preview-bg-mode == mode.idx ? #2BFF88 : #8B94A6;
+                                            font-size: 9px;
+                                            font-weight: 700;
+                                            horizontal-alignment: center;
+                                            vertical-alignment: center;
+                                        }
+
+                                        TouchArea {
+                                            mouse-cursor: pointer;
+                                            clicked => { root.set-preview-bg(mode.idx); }
+                                        }
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                width: 106px;
+                                height: 24px;
+                                border-radius: 6px;
+                                background: #12151DCC;
+                                border-width: 1px;
+                                border-color: #2A3140;
+
+                                Text {
+                                    text: root.size-readout;
+                                    color: #C9D1DC;
+                                    font-size: 9px;
+                                    font-weight: 600;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                    }
+
+                    // ---------------------------------------------------------
+                    // COLUMN 3: CONFIGURACIÓN (5 Tabs + Share Code)
+                    // ---------------------------------------------------------
+                    Rectangle {
+                        width: 368px;
+                        border-radius: 10px;
+                        background: #171B24;
+                        border-width: 1px;
+                        border-color: #252B38;
+
+                        VerticalLayout {
+                            padding: 12px;
+                            spacing: 7px;
+
+                            // Header + MIRA: ACTIVA pill toggle (matches mockup top-right)
+                            HorizontalLayout {
+                                height: 24px;
+                                spacing: 8px;
+
+                                Text {
+                                    text: "CONFIGURACIÓN";
+                                    color: #EEF2F7;
+                                    font-size: 10px;
+                                    font-weight: 700;
+                                    letter-spacing: 1.1px;
+                                    vertical-alignment: center;
+                                    horizontal-stretch: 1;
+                                }
+
+                                Text {
+                                    text: root.overlay-enabled ? "MIRA: ACTIVA" : "MIRA: OCULTA";
+                                    color: root.overlay-enabled ? #2BFF88 : #FF6B6B;
+                                    font-size: 9px;
+                                    font-weight: 700;
+                                    letter-spacing: 0.5px;
+                                    vertical-alignment: center;
+                                    animate color { duration: 140ms; }
+                                }
+
+                                Rectangle {
+                                    width: 36px;
+                                    height: 18px;
+                                    y: 3px;
+                                    border-radius: 9px;
+                                    background: root.overlay-enabled ? #2BFF88 : #262C38;
+                                    animate background { duration: 150ms; easing: ease-out; }
+
+                                    Rectangle {
+                                        width: 12px;
+                                        height: 12px;
+                                        border-radius: 6px;
+                                        y: 3px;
+                                        x: root.overlay-enabled ? 21px : 3px;
+                                        background: root.overlay-enabled ? #0B120E : #9BA3B4;
+                                        animate x, background { duration: 150ms; easing: ease-out; }
+                                    }
+
+                                    TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => { root.toggle-overlay(); }
+                                    }
+                                }
+                            }
+
+                            // 5 Underlined Tabs: FORMA | ESTILO | FAVS | FPS | SISTEMA
+                            Rectangle {
+                                height: 26px;
+                                background: transparent;
+
+                                HorizontalLayout {
+                                    spacing: 2px;
+
+                                    for tab in [
+                                        { idx: 0, label: "FORMA" },
+                                        { idx: 1, label: "ESTILO" },
+                                        { idx: 2, label: "FAVS" },
+                                        { idx: 3, label: "FPS" },
+                                        { idx: 4, label: "SISTEMA" },
+                                    ] : Rectangle {
+                                        horizontal-stretch: 1;
+                                        background: transparent;
+
+                                        Text {
+                                            text: tab.label;
+                                            color: root.active-tab == tab.idx
+                                                ? #FFFFFF
+                                                : (t-touch.has-hover ? #C9D1DC : #6E778A);
+                                            font-size: 9.5px;
+                                            font-weight: 700;
+                                            letter-spacing: 0.5px;
+                                            horizontal-alignment: center;
+                                            vertical-alignment: center;
+                                            animate color { duration: 120ms; }
+                                        }
+
+                                        t-touch := TouchArea {
+                                            mouse-cursor: pointer;
+                                            clicked => {
+                                                root.active-tab = tab.idx;
+                                                if (tab.idx == 3 || tab.idx == 4) {
+                                                    root.refresh-gamebar-status();
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Base divider
+                                Rectangle {
+                                    y: parent.height - 1px;
+                                    width: 100%;
+                                    height: 1px;
+                                    background: #232936;
+                                }
+
+                                // Animated active tab underline
+                                Rectangle {
+                                    y: parent.height - 2px;
+                                    width: parent.width / 5;
+                                    x: root.active-tab * (parent.width / 5);
+                                    height: 2px;
+                                    border-radius: 1px;
+                                    background: #2BFF88;
+                                    animate x { duration: 160ms; easing: ease-out; }
+                                }
+                            }
+
+                            // -------------------------------------------------
+                            // TAB 0: FORMA (8 icon tiles + numeric sliders)
+                            // -------------------------------------------------
+                            if (root.active-tab == 0) : Flickable {
+                                vertical-stretch: 1;
+                                interactive: true;
+                                content-height: forma-col.preferred-height;
+
+                                forma-col := VerticalLayout {
+                                    width: parent.width;
+                                    alignment: start;
+                                    spacing: 4px;
+
+                                HorizontalLayout {
+                                    height: 36px;
+                                    spacing: 5px;
+                                    for sp in [
+                                        { idx: 0, glyph: "+", label: "CRUZ" },
+                                        { idx: 1, glyph: "×", label: "X" },
+                                        { idx: 2, glyph: "T", label: "T" },
+                                        { idx: 3, glyph: "^", label: "CHEVRÓN" },
+                                    ] : ShapeTile {
+                                        horizontal-stretch: 1;
+                                        glyph: sp.glyph;
+                                        label: sp.label;
+                                        active: root.shape-index == sp.idx;
+                                        clicked => { root.select-shape(sp.idx); }
+                                    }
+                                }
+
+                                HorizontalLayout {
+                                    height: 36px;
+                                    spacing: 5px;
+                                    for sp in [
+                                        { idx: 4, glyph: "○", label: "CÍRC" },
+                                        { idx: 5, glyph: "[ ]", label: "CORCH" },
+                                        { idx: 6, glyph: "•", label: "PUNTO" },
+                                        { idx: 7, glyph: "▣", label: "PNG" },
+                                    ] : ShapeTile {
+                                        horizontal-stretch: 1;
+                                        glyph: sp.glyph;
+                                        label: sp.label;
+                                        active: root.shape-index == sp.idx;
+                                        clicked => { root.select-shape(sp.idx); }
+                                    }
+                                }
+
+                                if (root.shape-index == 7) : VerticalLayout {
+                                    spacing: 5px;
+
+                                    HorizontalLayout {
+                                        height: 24px;
+                                        spacing: 6px;
+
+                                        HudButton {
+                                            width: 96px;
+                                            label: "CARGAR PNG";
+                                            active: true;
+                                            clicked => { root.browse-png(); }
+                                        }
+
+                                        Rectangle {
+                                            horizontal-stretch: 1;
+                                            border-radius: 6px;
+                                            background: #11141B;
+                                            border-width: 1px;
+                                            border-color: #262C39;
+
+                                            Text {
+                                                x: 8px;
+                                                width: parent.width - 16px;
+                                                height: 100%;
+                                                text: root.png-label;
+                                                color: #8B94A6;
+                                                font-size: 9.5px;
+                                                vertical-alignment: center;
+                                                overflow: elide;
+                                            }
+                                        }
+                                    }
+
+                                    TacticalSlider {
+                                        label: "ESCALA PNG";
+                                        unit: "%";
+                                        minimum: 25;
+                                        maximum: 200;
+                                        value <=> root.val-png-scale;
+                                        changed(v) => { root.set-png-scale(v); }
+                                    }
+                                }
+
+                                if (root.shape-index != 7 && root.shape-index != 6) : VerticalLayout {
+                                    spacing: 4px;
+
+                                    TacticalToggle {
+                                        label: "VINCULAR LARGO H / V";
+                                        checked: root.link-lengths;
+                                        toggled => { root.toggle-link-lengths(); }
+                                    }
+
+                                    TacticalSlider {
+                                        label: root.link-lengths ? "LARGO" : "LARGO H";
+                                        minimum: 1;
+                                        maximum: 64;
+                                        value <=> root.val-length;
+                                        changed(v) => { root.set-length(v); }
+                                    }
+
+                                    if (!root.link-lengths) : TacticalSlider {
+                                        label: "LARGO V";
+                                        minimum: 1;
+                                        maximum: 64;
+                                        value <=> root.val-length-v;
+                                        changed(v) => { root.set-length-v(v); }
+                                    }
+
+                                    TacticalSlider {
+                                        label: "GROSOR";
+                                        minimum: 1;
+                                        maximum: 16;
+                                        value <=> root.val-thickness;
+                                        changed(v) => { root.set-thickness(v); }
+                                    }
+
+                                    TacticalSlider {
+                                        label: "SEPARACIÓN";
+                                        minimum: 0;
+                                        maximum: 32;
+                                        value <=> root.val-gap;
+                                        changed(v) => { root.set-gap(v); }
+                                    }
+
+                                    TacticalSlider {
+                                        label: "ROTACIÓN";
+                                        unit: "°";
+                                        minimum: 0;
+                                        maximum: 45;
+                                        value <=> root.val-rotation;
+                                        changed(v) => { root.set-rotation(v); }
+                                    }
+                                }
+
+                                Rectangle { height: 1px; background: #232936; }
+
+                                HorizontalLayout {
+                                    height: 18px;
+                                    spacing: 6px;
+                                    Text {
+                                        text: "ESCALA LIBRE X / Y";
+                                        color: #6E778A;
+                                        font-size: 9px;
+                                        font-weight: 700;
+                                        letter-spacing: 0.8px;
+                                        vertical-alignment: center;
+                                        horizontal-stretch: 1;
+                                    }
+                                    HudButton {
+                                        width: 48px;
+                                        height: 18px;
+                                        label: "1:1";
+                                        active: root.val-scale-x != 100 || root.val-scale-y != 100;
+                                        clicked => { root.reset-scales(); }
+                                    }
+                                }
+
+                                TacticalSlider {
+                                    label: "ESCALA X (ANCHO)";
+                                    unit: "%";
+                                    minimum: 25;
+                                    maximum: 300;
+                                    value <=> root.val-scale-x;
+                                    changed(v) => { root.set-scale-x(v); }
+                                }
+
+                                TacticalSlider {
+                                    label: "ESCALA Y (ALTO)";
+                                    unit: "%";
+                                    minimum: 25;
+                                    maximum: 300;
+                                    value <=> root.val-scale-y;
+                                    changed(v) => { root.set-scale-y(v); }
+                                }
+
+                                TacticalSlider {
+                                    label: "OPACIDAD GLOBAL";
+                                    unit: "%";
+                                    minimum: 0;
+                                    maximum: 100;
+                                    value <=> root.val-opacity;
+                                    changed(v) => { root.set-opacity(v); }
+                                }
+
+                                Rectangle { height: 1px; background: #232936; }
+
+                                HorizontalLayout {
+                                    height: 18px;
+                                    spacing: 6px;
+                                    Text {
+                                        text: "POSICIÓN X / Y";
+                                        color: #6E778A;
+                                        font-size: 9px;
+                                        font-weight: 700;
+                                        letter-spacing: 0.8px;
+                                        vertical-alignment: center;
+                                        horizontal-stretch: 1;
+                                    }
+                                    HudButton {
+                                        width: 68px;
+                                        height: 18px;
+                                        label: "CENTRAR";
+                                        active: root.val-offset-x != 0 || root.val-offset-y != 0;
+                                        clicked => { root.reset-offsets(); }
+                                    }
+                                }
+
+                                TacticalSlider {
+                                    label: "AJUSTE X";
+                                    minimum: -50;
+                                    maximum: 50;
+                                    bipolar: true;
+                                    value <=> root.val-offset-x;
+                                    changed(v) => { root.set-offset-x(v); }
+                                }
+
+                                TacticalSlider {
+                                    label: "AJUSTE Y";
+                                    minimum: -50;
+                                    maximum: 50;
+                                    bipolar: true;
+                                    value <=> root.val-offset-y;
+                                    changed(v) => { root.set-offset-y(v); }
+                                }
+                                }
+                            }
+
+                            // -------------------------------------------------
+                            // TAB 1: ESTILO (presets, colors, dot, outline, ring)
+                            // -------------------------------------------------
+                            if (root.active-tab == 1) : VerticalLayout {
+                                spacing: 5px;
+
+                                Text {
+                                    text: "PRESETS TÁCTICOS";
+                                    color: #6E778A;
+                                    font-size: 9px;
+                                    font-weight: 700;
+                                    letter-spacing: 0.8px;
+                                }
+
+                                HorizontalLayout {
+                                    height: 24px;
+                                    spacing: 4px;
+                                    for pr in [
+                                        { id: "cs2", label: "CS2" },
+                                        { id: "val", label: "VAL" },
+                                        { id: "holo", label: "HOLO" },
+                                        { id: "acog", label: "ACOG" },
+                                        { id: "dot", label: "PUNTO" },
+                                    ] : HudButton {
+                                        height: 24px;
+                                        horizontal-stretch: 1;
+                                        label: pr.label;
+                                        clicked => { root.apply-preset(pr.id); }
+                                    }
+                                }
+
+                                Text {
+                                    text: "COLOR PRINCIPAL";
+                                    color: #6E778A;
+                                    font-size: 9px;
+                                    font-weight: 700;
+                                    letter-spacing: 0.8px;
+                                }
+
+                                HorizontalLayout {
+                                    height: 24px;
+                                    spacing: 6px;
+
+                                    for sw in root.swatches : Rectangle {
+                                        width: 22px;
+                                        height: 22px;
+                                        y: 1px;
+                                        border-radius: 6px;
+                                        background: sw.col;
+                                        border-width: root.hex-text == sw.hex ? 2px : 1px;
+                                        border-color: root.hex-text == sw.hex ? #FFFFFF : #2C3342;
+
+                                        TouchArea {
+                                            mouse-cursor: pointer;
+                                            clicked => { root.select-color-hex(sw.hex); }
+                                        }
+                                    }
+
+                                    Rectangle { horizontal-stretch: 1; background: transparent; }
+
+                                    Rectangle {
+                                        width: 92px;
+                                        height: 24px;
+                                        border-radius: 6px;
+                                        background: #11141B;
+                                        border-width: 1px;
+                                        border-color: hex-in.has-focus ? #2BFF88 : #262C39;
+
+                                        hex-in := TextInput {
+                                            x: 8px;
+                                            width: parent.width - 16px;
+                                            height: 100%;
+                                            text <=> root.hex-text;
+                                            color: #E6EDF3;
+                                            font-size: 10.5px;
+                                            single-line: true;
+                                            vertical-alignment: center;
+                                            edited => { root.select-color-hex(self.text); }
+                                        }
+                                    }
+                                }
+
+                                Rectangle { height: 1px; background: #232936; }
+
+                                TacticalToggle {
+                                    label: "PUNTO CENTRAL";
+                                    checked: root.center-dot || root.shape-index == 6;
+                                    toggled => { root.toggle-center-dot(); }
+                                }
+
+                                TacticalSlider {
+                                    label: "TAMAÑO PUNTO";
+                                    unit: "px";
+                                    minimum: 1;
+                                    maximum: 12;
+                                    value <=> root.val-dot-size;
+                                    changed(v) => { root.set-dot-size(v); }
+                                }
+
+                                TacticalSlider {
+                                    label: "OPACIDAD PUNTO";
+                                    unit: "%";
+                                    minimum: 0;
+                                    maximum: 100;
+                                    value <=> root.val-dot-opacity;
+                                    changed(v) => { root.set-dot-opacity(v); }
+                                }
+
+                                TacticalToggle {
+                                    label: "PUNTO REDONDO";
+                                    checked: root.dot-round;
+                                    toggled => { root.toggle-dot-round(); }
+                                }
+
+                                Rectangle { height: 1px; background: #232936; }
+
+                                TacticalSlider {
+                                    label: "CONTORNO";
+                                    unit: "px";
+                                    minimum: 0;
+                                    maximum: 6;
+                                    value <=> root.val-outline;
+                                    changed(v) => { root.set-outline(v); }
+                                }
+
+                                TacticalSlider {
+                                    label: "OPACIDAD CONTORNO";
+                                    unit: "%";
+                                    minimum: 0;
+                                    maximum: 100;
+                                    value <=> root.val-outline-opacity;
+                                    changed(v) => { root.set-outline-opacity(v); }
+                                }
+
+                                HorizontalLayout {
+                                    height: 22px;
+                                    spacing: 6px;
+                                    Text {
+                                        text: "COLOR CONTORNO";
+                                        color: #6E778A;
+                                        font-size: 9px;
+                                        font-weight: 700;
+                                        letter-spacing: 0.7px;
+                                        vertical-alignment: center;
+                                        horizontal-stretch: 1;
+                                    }
+                                    for sw in root.outline-swatches : Rectangle {
+                                        width: 24px;
+                                        height: 18px;
+                                        y: 2px;
+                                        border-radius: 5px;
+                                        background: sw.col;
+                                        border-width: root.outline-hex-text == sw.hex ? 2px : 1px;
+                                        border-color: root.outline-hex-text == sw.hex ? #2BFF88 : #384048;
+
+                                        TouchArea {
+                                            mouse-cursor: pointer;
+                                            clicked => { root.select-outline-color-hex(sw.hex); }
+                                        }
+                                    }
+                                }
+
+                                Rectangle { height: 1px; background: #232936; }
+
+                                TacticalToggle {
+                                    label: "ANILLO EXTERIOR (HOLO)";
+                                    checked: root.outer-ring;
+                                    toggled => { root.toggle-outer-ring(); }
+                                }
+
+                                if (root.outer-ring) : VerticalLayout {
+                                    spacing: 4px;
+                                    TacticalSlider {
+                                        label: "RADIO ANILLO";
+                                        unit: "px";
+                                        minimum: 6;
+                                        maximum: 48;
+                                        value <=> root.val-ring-radius;
+                                        changed(v) => { root.set-ring-radius(v); }
+                                    }
+                                    TacticalSlider {
+                                        label: "GROSOR ANILLO";
+                                        unit: "px";
+                                        minimum: 1;
+                                        maximum: 8;
+                                        value <=> root.val-ring-thickness;
+                                        changed(v) => { root.set-ring-thickness(v); }
+                                    }
+                                }
+                            }
+
+                            // -------------------------------------------------
+                            // TAB 2: FAVS (Miras favoritas pinneadas con vista previa + código)
+                            // -------------------------------------------------
+                            if (root.active-tab == 2) : VerticalLayout {
+                                vertical-stretch: 1;
+                                spacing: 7px;
+
+                                Text {
+                                    text: "FIJAR MIRA ACTUAL EN FAVORITAS (CTRL+D)";
+                                    color: #6E778A;
+                                    font-size: 9px;
+                                    font-weight: 700;
+                                    letter-spacing: 0.7px;
+                                }
+
+                                HorizontalLayout {
+                                    height: 26px;
+                                    spacing: 6px;
+
+                                    Rectangle {
+                                        horizontal-stretch: 1;
+                                        border-radius: 6px;
+                                        background: #11141B;
+                                        border-width: 1px;
+                                        border-color: fav-in.has-focus ? #2BFF88 : #262C39;
+
+                                        if (root.fav-name-text == "") : Text {
+                                            x: 8px;
+                                            width: parent.width - 16px;
+                                            height: 100%;
+                                            text: "Nombre (ej. CS2 4:3 CYAN)";
+                                            color: #4F5769;
+                                            font-size: 9.5px;
+                                            vertical-alignment: center;
+                                        }
+
+                                        fav-in := TextInput {
+                                            x: 8px;
+                                            width: parent.width - 16px;
+                                            height: 100%;
+                                            text <=> root.fav-name-text;
+                                            color: #E6EDF3;
+                                            font-size: 10px;
+                                            single-line: true;
+                                            vertical-alignment: center;
+                                            accepted => { root.pin-favorite(self.text); }
+                                        }
+                                    }
+
+                                    HudButton {
+                                        width: 94px;
+                                        height: 26px;
+                                        label: "★ GUARDAR";
+                                        active: true;
+                                        clicked => { root.pin-favorite(root.fav-name-text); }
+                                    }
+                                }
+
+                                if (root.favorites.length == 0) : Rectangle {
+                                    height: 84px;
+                                    border-radius: 8px;
+                                    background: #11141B;
+                                    border-width: 1px;
+                                    border-color: #232936;
+
+                                    Text {
+                                        x: 14px;
+                                        width: parent.width - 28px;
+                                        height: 100%;
+                                        text: "Todavía no fijaste miras favoritas.\nTocá ★ GUARDAR (o Ctrl+D) para guardar tu diseño con vista previa y código para aplicarlo en 1 clic a cualquier juego.";
+                                        color: #6E778A;
+                                        font-size: 9.5px;
+                                        wrap: word-wrap;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                }
+
+                                if (root.favorites.length > 0) : Flickable {
+                                    vertical-stretch: 1;
+                                    interactive: true;
+                                    content-height: fav-list.preferred-height;
+
+                                    fav-list := VerticalLayout {
+                                        width: 342px;
+                                        alignment: start;
+                                        spacing: 6px;
+
+                                        for fav in root.favorites : Rectangle {
+                                            height: 60px;
+                                            border-radius: 8px;
+                                            background: fav-row.has-hover ? #1E2330 : #12151D;
+                                            border-width: 1px;
+                                            border-color: fav-row.has-hover ? #364156 : #232936;
+                                            animate background, border-color { duration: 120ms; }
+
+                                            fav-row := TouchArea {
+                                                mouse-cursor: pointer;
+                                                clicked => { root.apply-favorite(fav.id); }
+                                            }
+
+                                            HorizontalLayout {
+                                                padding: 7px;
+                                                spacing: 8px;
+
+                                                // Live rendered thumbnail of the crosshair design
+                                                Rectangle {
+                                                    width: 44px;
+                                                    height: 44px;
+                                                    border-radius: 6px;
+                                                    background: #12151C;
+                                                    border-width: 1px;
+                                                    border-color: #2B3242;
+                                                    clip: true;
+
+                                                    Image {
+                                                        width: 100%;
+                                                        height: 100%;
+                                                        source: fav.preview;
+                                                        image-fit: fill;
+                                                        image-rendering: pixelated;
+                                                    }
+                                                }
+
+                                                // Name + share code
+                                                VerticalLayout {
+                                                    horizontal-stretch: 1;
+                                                    min-width: 0px;
+                                                    alignment: center;
+                                                    spacing: 3px;
+
+                                                    Text {
+                                                        text: fav.name;
+                                                        color: #EEF2F7;
+                                                        font-size: 10px;
+                                                        font-weight: 700;
+                                                        overflow: elide;
+                                                    }
+                                                    Text {
+                                                        text: fav.code;
+                                                        color: #6E778A;
+                                                        font-size: 8.5px;
+                                                        overflow: elide;
+                                                    }
+                                                }
+
+                                                // 1-click Apply, Copy Code, and Delete
+                                                VerticalLayout {
+                                                    width: 112px;
+                                                    spacing: 4px;
+                                                    alignment: center;
+
+                                                    HorizontalLayout {
+                                                        height: 20px;
+                                                        spacing: 4px;
+                                                        HudButton {
+                                                            horizontal-stretch: 1;
+                                                            height: 20px;
+                                                            label: "APLICAR";
+                                                            active: true;
+                                                            clicked => { root.apply-favorite(fav.id); }
+                                                        }
+                                                        HudButton {
+                                                            width: 22px;
+                                                            height: 20px;
+                                                            label: "×";
+                                                            danger: true;
+                                                            clicked => { root.delete-favorite(fav.id); }
+                                                        }
+                                                    }
+
+                                                    HudButton {
+                                                        height: 20px;
+                                                        label: "COPIAR CÓDIGO";
+                                                        clicked => { root.copy-favorite-code(fav.id); }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // -------------------------------------------------
+                            // TAB 3: FPS (Contador ETW real + SONDEAR corregido)
+                            // -------------------------------------------------
+                            if (root.active-tab == 3) : Flickable {
+                                vertical-stretch: 1;
+                                interactive: true;
+                                content-height: fps-col.preferred-height;
+
+                                fps-col := VerticalLayout {
+                                    width: parent.width;
+                                    alignment: start;
+                                    spacing: 6px;
+
+                                TacticalToggle {
+                                    label: "MOSTRAR CONTADOR FPS REAL";
+                                    checked: root.fps-enabled;
+                                    toggled => { root.toggle-fps-enabled(); }
+                                }
+
+                                // Fixed status card: 1-click ACTIVAR FPS when service missing, SONDEAR when ready
+                                Rectangle {
+                                    height: (root.backend-kind != 1 ? 54px : 36px) + (root.fps-probe-msg != "" ? 14px : 0px);
+                                    border-radius: 8px;
+                                    background: #11141B;
+                                    border-width: 1px;
+                                    border-color: root.fps-etw-ready ? #2BFF88 : (root.fps-etw-outdated ? #F5A623 : #FF4D4D);
+                                    clip: true;
+
+                                    VerticalLayout {
+                                        padding: 7px;
+                                        spacing: 4px;
+
+                                        HorizontalLayout {
+                                            height: 20px;
+                                            spacing: 6px;
+                                            Rectangle {
+                                                width: 7px;
+                                                height: 7px;
+                                                y: 6.5px;
+                                                border-radius: 3.5px;
+                                                background: root.fps-etw-ready ? #2BFF88 : (root.fps-etw-outdated ? #F5A623 : #FF4D4D);
+                                            }
+                                            Text {
+                                                text: root.fps-etw-status;
+                                                color: root.fps-etw-ready ? #2BFF88 : (root.fps-etw-outdated ? #F5A623 : #E6EDF3);
+                                                font-size: 8.5px;
+                                                font-weight: 700;
+                                                vertical-alignment: center;
+                                                horizontal-stretch: 1;
+                                                min-width: 0px;
+                                                overflow: elide;
+                                            }
+                                            HudButton {
+                                                width: root.fps-etw-ready ? 64px : 82px;
+                                                height: 20px;
+                                                label: root.fps-etw-ready ? "SONDEAR" : (root.fps-etw-outdated ? "ACTUALIZAR" : "ACTIVAR FPS");
+                                                active: !root.fps-etw-ready;
+                                                clicked => {
+                                                    if (root.fps-etw-ready) {
+                                                        root.refresh-gamebar-status();
+                                                    } else {
+                                                        root.install-fps-service();
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        if (root.backend-kind != 1) : Text {
+                                            text: root.fps-gamebar-alive
+                                                ? "WIDGET UNIFICADO 'ZeroCrosshair HUD': CONECTADO"
+                                                : (root.backend-kind == 0
+                                                    ? "AUTO: WIN32 ACTIVO · FIJÁ 'ZeroCrosshair HUD' P/ FULLSCREEN"
+                                                    : "EN GAME BAR: FIJÁ 'ZeroCrosshair HUD' (WIN+G)");
+                                            color: root.fps-gamebar-alive ? #2BFF88 : #8B94A6;
+                                            font-size: 8.5px;
+                                            overflow: elide;
+                                        }
+
+                                        if (root.fps-probe-msg != "") : Text {
+                                            text: root.fps-probe-msg;
+                                            color: root.fps-etw-ready ? #2BFF88 : #FF6B6B;
+                                            font-size: 8px;
+                                            font-weight: 600;
+                                            overflow: elide;
+                                        }
+                                    }
+                                }
+
+                                Text {
+                                    text: "POSICIÓN EN PANTALLA (WIN32 + FULLSCREEN)";
+                                    color: #6E778A;
+                                    font-size: 9px;
+                                    font-weight: 700;
+                                    letter-spacing: 0.8px;
+                                }
+
+                                HorizontalLayout {
+                                    height: 24px;
+                                    spacing: 4px;
+                                    for pos in [
+                                        { idx: 0, label: "ARR. IZQ" },
+                                        { idx: 1, label: "ARR. CEN" },
+                                        { idx: 2, label: "ARR. DER" },
+                                    ] : HudButton {
+                                        horizontal-stretch: 1;
+                                        label: pos.label;
+                                        active: root.fps-position == pos.idx;
+                                        clicked => { root.select-fps-position(pos.idx); }
+                                    }
+                                }
+
+                                HorizontalLayout {
+                                    height: 24px;
+                                    spacing: 4px;
+                                    for pos in [
+                                        { idx: 3, label: "ABJ. IZQ" },
+                                        { idx: 4, label: "ABJ. CEN" },
+                                        { idx: 5, label: "ABJ. DER" },
+                                    ] : HudButton {
+                                        horizontal-stretch: 1;
+                                        label: pos.label;
+                                        active: root.fps-position == pos.idx;
+                                        clicked => { root.select-fps-position(pos.idx); }
+                                    }
+                                }
+
+                                TacticalSlider {
+                                    label: "TAMAÑO";
+                                    unit: "px";
+                                    minimum: 6;
+                                    maximum: 36;
+                                    value <=> root.val-fps-size;
+                                    changed(v) => { root.set-fps-size(v); }
+                                }
+
+                                TacticalToggle {
+                                    label: "MOSTRAR TEXTO \"FPS\"";
+                                    checked: root.fps-show-label;
+                                    toggled => { root.toggle-fps-show-label(); }
+                                }
+
+                                if (root.fps-show-label) : HorizontalLayout {
+                                    height: 22px;
+                                    spacing: 4px;
+                                    for lpos in [
+                                        { idx: 0, label: "IZQ" },
+                                        { idx: 1, label: "DER" },
+                                        { idx: 2, label: "ARRIBA" },
+                                        { idx: 3, label: "ABAJO" },
+                                    ] : HudButton {
+                                        horizontal-stretch: 1;
+                                        height: 22px;
+                                        label: lpos.label;
+                                        active: root.fps-label-position == lpos.idx;
+                                        clicked => { root.select-fps-label-position(lpos.idx); }
+                                    }
+                                }
+
+                                Text {
+                                    text: "COLOR DEL TEXTO";
+                                    color: #6E778A;
+                                    font-size: 9px;
+                                    font-weight: 700;
+                                    letter-spacing: 0.8px;
+                                }
+
+                                HorizontalLayout {
+                                    height: 24px;
+                                    spacing: 4px;
+
+                                    for sw in root.swatches : Rectangle {
+                                        width: 22px;
+                                        height: 22px;
+                                        y: 1px;
+                                        border-radius: 6px;
+                                        background: sw.col;
+                                        border-width: root.fps-hex-text == sw.hex ? 2px : 1px;
+                                        border-color: root.fps-hex-text == sw.hex ? #FFFFFF : #2C3342;
+
+                                        TouchArea {
+                                            mouse-cursor: pointer;
+                                            clicked => {
+                                                root.fps-hex-text = sw.hex;
+                                                root.select-fps-color-hex(sw.hex);
+                                            }
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        horizontal-stretch: 1;
+                                        height: 24px;
+                                        border-radius: 6px;
+                                        background: #11141B;
+                                        border-width: 1px;
+                                        border-color: fps-hex-in.has-focus ? #2BFF88 : #262C39;
+
+                                        fps-hex-in := TextInput {
+                                            x: 8px;
+                                            width: parent.width - 16px;
+                                            height: 100%;
+                                            text <=> root.fps-hex-text;
+                                            color: #E6EDF3;
+                                            font-size: 10px;
+                                            single-line: true;
+                                            vertical-alignment: center;
+                                            edited => { root.select-fps-color-hex(self.text); }
+                                        }
+                                    }
+                                }
+
+                                TacticalSlider {
+                                    label: "OPACIDAD TEXTO";
+                                    unit: "%";
+                                    minimum: 10;
+                                    maximum: 100;
+                                    value <=> root.val-fps-opacity;
+                                    changed(v) => { root.set-fps-opacity(v); }
+                                }
+
+                                Rectangle { height: 1px; background: #232936; }
+
+                                TacticalToggle {
+                                    label: "FONDO CON COLOR (OFF = TRANSPARENTE)";
+                                    checked: root.fps-bg-enabled;
+                                    toggled => { root.toggle-fps-bg-enabled(); }
+                                }
+
+                                if (root.fps-bg-enabled) : VerticalLayout {
+                                    spacing: 5px;
+
+                                    HorizontalLayout {
+                                        height: 24px;
+                                        spacing: 4px;
+
+                                        for sw in root.fps-bg-swatches : Rectangle {
+                                            width: 22px;
+                                            height: 22px;
+                                            y: 1px;
+                                            border-radius: 6px;
+                                            background: sw.col;
+                                            border-width: root.fps-bg-hex-text == sw.hex ? 2px : 1px;
+                                            border-color: root.fps-bg-hex-text == sw.hex ? #2BFF88 : #2C3342;
+
+                                            TouchArea {
+                                                mouse-cursor: pointer;
+                                                clicked => {
+                                                    root.fps-bg-hex-text = sw.hex;
+                                                    root.select-fps-bg-color-hex(sw.hex);
+                                                }
+                                            }
+                                        }
+
+                                        Rectangle {
+                                            horizontal-stretch: 1;
+                                            height: 24px;
+                                            border-radius: 6px;
+                                            background: #11141B;
+                                            border-width: 1px;
+                                            border-color: fps-bg-in.has-focus ? #2BFF88 : #262C39;
+
+                                            fps-bg-in := TextInput {
+                                                x: 8px;
+                                                width: parent.width - 16px;
+                                                height: 100%;
+                                                text <=> root.fps-bg-hex-text;
+                                                color: #E6EDF3;
+                                                font-size: 10px;
+                                                single-line: true;
+                                                vertical-alignment: center;
+                                                edited => { root.select-fps-bg-color-hex(self.text); }
+                                            }
+                                        }
+                                    }
+
+                                    TacticalSlider {
+                                        label: "OPACIDAD FONDO";
+                                        unit: "%";
+                                        minimum: 0;
+                                        maximum: 100;
+                                        value <=> root.val-fps-bg-opacity;
+                                        changed(v) => { root.set-fps-bg-opacity(v); }
+                                    }
+                                }
+                                }
+                            }
+
+                            // -------------------------------------------------
+                            // TAB 4: SISTEMA (Motor Overlay, Toggles, Atajos)
+                            // -------------------------------------------------
+                            if (root.active-tab == 4) : VerticalLayout {
+                                alignment: start;
+                                spacing: 7px;
+
+                                Text {
+                                    text: "MOTOR DE OVERLAY";
+                                    color: #6E778A;
+                                    font-size: 9px;
+                                    font-weight: 700;
+                                    letter-spacing: 0.8px;
+                                }
+
+                                HorizontalLayout {
+                                    height: 28px;
+                                    spacing: 5px;
+                                    HudButton {
+                                        height: 28px;
+                                        horizontal-stretch: 1;
+                                        label: "AUTO";
+                                        active: root.backend-kind == 0;
+                                        clicked => { root.select-backend-kind(0); }
+                                    }
+                                    HudButton {
+                                        height: 28px;
+                                        horizontal-stretch: 1;
+                                        label: "WIN32";
+                                        active: root.backend-kind == 1;
+                                        clicked => { root.select-backend-kind(1); }
+                                    }
+                                    HudButton {
+                                        height: 28px;
+                                        horizontal-stretch: 1;
+                                        label: "GAME BAR";
+                                        active: root.backend-kind == 2;
+                                        clicked => { root.select-backend-kind(2); }
+                                    }
+                                }
+
+                                if (root.backend-kind != 1) : Rectangle {
+                                    height: root.gamebar-probe-msg == "" ? 64px : 80px;
+                                    border-radius: 8px;
+                                    background: #11141B;
+                                    border-width: 1px;
+                                    border-color: root.gamebar-alive ? #2BFF88 : #262C39;
+                                    clip: true;
+
+                                    VerticalLayout {
+                                        padding: 8px;
+                                        spacing: 5px;
+
+                                        HorizontalLayout {
+                                            height: 20px;
+                                            spacing: 6px;
+                                            Rectangle {
+                                                width: 7px;
+                                                height: 7px;
+                                                y: 6.5px;
+                                                border-radius: 3.5px;
+                                                background: root.gamebar-alive
+                                                    ? #2BFF88
+                                                    : (root.backend-kind == 0 ? #FFE600 : #FF4D4D);
+                                            }
+                                            Text {
+                                                text: root.backend-kind == 0
+                                                    ? (root.gamebar-alive
+                                                        ? "AUTO: WIN32 + GAME BAR FULLSCREEN LISTO"
+                                                        : "AUTO: WIN32 · GAME BAR OPCIONAL (FULLSCREEN)")
+                                                    : (root.gamebar-alive
+                                                        ? "WIDGET GAME BAR CONECTADO"
+                                                        : "WIDGET NO DETECTADO (WIN+G)");
+                                                color: root.gamebar-alive ? #2BFF88 : #E6EDF3;
+                                                font-size: 8.5px;
+                                                font-weight: 700;
+                                                vertical-alignment: center;
+                                                horizontal-stretch: 1;
+                                                min-width: 0px;
+                                                overflow: elide;
+                                            }
+                                            HudButton {
+                                                width: 64px;
+                                                height: 20px;
+                                                label: "SONDEAR";
+                                                clicked => { root.refresh-gamebar-status(); }
+                                            }
+                                        }
+
+                                        HorizontalLayout {
+                                            height: 22px;
+                                            spacing: 6px;
+                                            HudButton {
+                                                horizontal-stretch: 1;
+                                                height: 22px;
+                                                label: "GUÍA 3 PASOS";
+                                                clicked => { root.gamebar-wizard-open = true; }
+                                            }
+                                            HudButton {
+                                                horizontal-stretch: 1;
+                                                height: 22px;
+                                                label: "ABRIR GAME BAR";
+                                                active: !root.gamebar-alive;
+                                                clicked => { root.open-gamebar-overlay(); }
+                                            }
+                                        }
+
+                                        if (root.gamebar-probe-msg != "") : Text {
+                                            text: root.gamebar-probe-msg;
+                                            color: root.gamebar-alive ? #2BFF88 : #9BA3B4;
+                                            font-size: 8px;
+                                            font-weight: 600;
+                                            overflow: elide;
+                                        }
+                                    }
+                                }
+
+                                Rectangle { height: 1px; background: #232936; }
+
+                                HorizontalLayout {
+                                    height: 24px;
+                                    spacing: 8px;
+
+                                    Text {
+                                        text: "MONITOR";
+                                        color: #8B94A6;
+                                        font-size: 9.5px;
+                                        font-weight: 600;
+                                        letter-spacing: 0.6px;
+                                        vertical-alignment: center;
+                                        width: 62px;
+                                    }
+
+                                    HudButton {
+                                        horizontal-stretch: 1;
+                                        label: root.monitor-label;
+                                        clicked => { root.cycle-monitor(); }
+                                    }
+                                }
+
+                                TacticalToggle {
+                                    label: "OCULTAR AL APUNTAR (CLIC DER.)";
+                                    checked: root.hide-on-ads;
+                                    toggled => { root.toggle-hide-ads(); }
+                                }
+
+                                TacticalToggle {
+                                    label: "OCULTAR EN ESCRITORIO";
+                                    checked: root.auto-hide-desktop;
+                                    toggled => { root.toggle-auto-hide-desktop(); }
+                                }
+
+                                TacticalToggle {
+                                    label: "DETECTAR JUEGOS AUTOMÁTICAMENTE";
+                                    checked: root.auto-detect-games;
+                                    toggled => { root.toggle-auto-detect-games(); }
+                                }
+
+                                TacticalToggle {
+                                    label: "INICIAR CON WINDOWS (BANDEJA)";
+                                    checked: root.autostart-windows;
+                                    toggled => { root.toggle-autostart-windows(); }
+                                }
+
+                                Rectangle { height: 1px; background: #232936; }
+
+                                Rectangle {
+                                    height: 92px;
+                                    border-radius: 8px;
+                                    background: #11141B;
+                                    border-width: 1px;
+                                    border-color: #232936;
+
+                                    VerticalLayout {
+                                        padding: 8px;
+                                        spacing: 3px;
+
+                                        Text {
+                                            text: "ATAJOS RÁPIDOS (GLOBALES + EDITOR)";
+                                            color: #6E778A;
+                                            font-size: 8.5px;
+                                            font-weight: 700;
+                                            letter-spacing: 0.7px;
+                                        }
+                                        Text {
+                                            text: "CTRL+ALT+X / E / Q : MIRA · EDITOR · SALIR";
+                                            color: #C9D1DC;
+                                            font-size: 8.5px;
+                                        }
+                                        Text {
+                                            text: "CTRL+1..5 : CAMBIAR PESTAÑA · TAB : CAMPOS";
+                                            color: #C9D1DC;
+                                            font-size: 8.5px;
+                                        }
+                                        Text {
+                                            text: "CTRL+D : FIJAR FAV · CTRL+B : FONDO · ESC : CERRAR";
+                                            color: #C9D1DC;
+                                            font-size: 8.5px;
+                                        }
+                                    }
+                                }
+                            }
+
+                            if (root.active-tab != 0 && root.active-tab != 2 && root.active-tab != 3) : Rectangle { vertical-stretch: 1; background: transparent; }
+
+                            Rectangle { height: 1px; background: #232936; }
+
+                            // Bottom Share-Code + Quick Pin Bar (always visible)
+                            VerticalLayout {
+                                spacing: 6px;
+
+                                HorizontalLayout {
+                                    height: 14px;
+                                    Text {
+                                        text: "CÓDIGO DE MIRA";
+                                        color: #8B94A6;
+                                        font-size: 9.5px;
+                                        font-weight: 700;
+                                        letter-spacing: 0.9px;
+                                        vertical-alignment: center;
+                                        horizontal-stretch: 1;
+                                    }
+                                    Text {
+                                        text: root.share-feedback;
+                                        color: root.share-feedback-error ? #FF6B6B : #2BFF88;
+                                        font-size: 9px;
+                                        font-weight: 700;
+                                        letter-spacing: 0.5px;
+                                        vertical-alignment: center;
+                                    }
+                                }
+
+                                HorizontalLayout {
+                                    height: 26px;
+                                    spacing: 6px;
+
+                                    Rectangle {
+                                        horizontal-stretch: 1;
+                                        border-radius: 6px;
+                                        background: #11141B;
+                                        border-width: 1px;
+                                        border-color: sc-in.has-focus ? #2BFF88 : #262C39;
+                                        clip: true;
+
+                                        sc-in := TextInput {
+                                            x: 8px;
+                                            width: parent.width - 16px;
+                                            height: 100%;
+                                            text <=> root.share-code-text;
+                                            color: #E6EDF3;
+                                            font-size: 9.5px;
+                                            single-line: true;
+                                            vertical-alignment: center;
+                                            accepted => { root.import-share-code(self.text); }
+                                        }
+                                    }
+
+                                    HudButton {
+                                        width: 30px;
+                                        height: 26px;
+                                        label: "★";
+                                        active: true;
+                                        clicked => { root.pin-favorite(root.fav-name-text); }
+                                    }
+                                }
+
+                                HorizontalLayout {
+                                    height: 26px;
+                                    spacing: 6px;
+
+                                    HudButton {
+                                        horizontal-stretch: 1;
+                                        height: 26px;
+                                        label: "COPIAR";
+                                        clicked => { root.copy-share-code(); }
+                                    }
+
+                                    HudButton {
+                                        horizontal-stretch: 1;
+                                        height: 26px;
+                                        label: "IMPORTAR";
+                                        clicked => { root.import-share-code(sc-in.text); }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // =================================================================
+            // LINK GAME INLINE MODAL
+            // =================================================================
+            if (root.link-modal-open) : Rectangle {
+                width: 100%;
+                height: 100%;
+                background: #000000AA;
+
+                TouchArea {
+                    width: 100%;
+                    height: 100%;
+                    clicked => {}
+                }
+
+                Rectangle {
+                    width: 468px;
+                    height: 368px;
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    border-radius: 12px;
+                    background: #171B24;
+                    border-width: 1px;
+                    border-color: #2BFF88;
+
+                    VerticalLayout {
+                        padding: 16px;
+                        spacing: 10px;
+
+                        HorizontalLayout {
+                            height: 22px;
+                            Text {
+                                text: "VINCULAR PERFIL A JUEGO";
+                                color: #2BFF88;
+                                font-size: 11px;
+                                font-weight: 700;
+                                letter-spacing: 0.9px;
+                                vertical-alignment: center;
+                                horizontal-stretch: 1;
+                            }
+
+                            HudButton {
+                                width: 84px;
+                                height: 22px;
+                                label: "ACTUALIZAR";
+                                clicked => { root.refresh-open-windows(); }
+                            }
+                        }
+
+                        Text {
+                            text: "VENTANAS ABIERTAS (CLIC PARA VINCULAR)";
+                            color: #6E778A;
+                            font-size: 9px;
+                            font-weight: 700;
+                            letter-spacing: 0.7px;
+                        }
+
+                        Rectangle {
+                            vertical-stretch: 1;
+                            border-radius: 8px;
+                            background: #11141B;
+                            border-width: 1px;
+                            border-color: #252B38;
+                            clip: true;
+
+                            Flickable {
+                                width: 100%;
+                                height: 100%;
+                                interactive: true;
+                                content-height: win-list.preferred-height;
+
+                                win-list := VerticalLayout {
+                                    width: 432px;
+                                    padding: 6px;
+                                    spacing: 4px;
+                                    alignment: start;
+
+                                    for w in root.open-windows : Rectangle {
+                                        height: 34px;
+                                        border-radius: 6px;
+                                        background: w-touch.has-hover ? #202636 : #171B24;
+                                        border-width: 1px;
+                                        border-color: w-touch.has-hover ? #2BFF88 : #252B38;
+                                        animate background, border-color { duration: 110ms; }
+
+                                        HorizontalLayout {
+                                            padding-left: 10px;
+                                            padding-right: 10px;
+                                            spacing: 8px;
+
+                                            Text {
+                                                text: w.title;
+                                                color: #E6EDF3;
+                                                font-size: 10px;
+                                                font-weight: 600;
+                                                vertical-alignment: center;
+                                                horizontal-stretch: 1;
+                                                min-width: 0px;
+                                                overflow: elide;
+                                            }
+                                            Text {
+                                                text: w.executable;
+                                                color: #2BFF88;
+                                                font-size: 9.5px;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+
+                                        w-touch := TouchArea {
+                                            mouse-cursor: pointer;
+                                            clicked => { root.link-game-profile(w.executable, ""); }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        Text {
+                            text: "O INGRESÁ EL EJECUTABLE MANUALMENTE";
+                            color: #6E778A;
+                            font-size: 9px;
+                            font-weight: 700;
+                            letter-spacing: 0.7px;
+                        }
+
+                        HorizontalLayout {
+                            height: 26px;
+                            spacing: 6px;
+
+                            Rectangle {
+                                horizontal-stretch: 1;
+                                border-radius: 6px;
+                                background: #11141B;
+                                border-width: 1px;
+                                border-color: exe-in.has-focus ? #2BFF88 : #262C39;
+
+                                if (root.custom-exe-text == "") : Text {
+                                    x: 8px;
+                                    width: parent.width - 16px;
+                                    height: 100%;
+                                    text: "juego.exe";
+                                    color: #4F5769;
+                                    font-size: 10px;
+                                    vertical-alignment: center;
+                                }
+
+                                exe-in := TextInput {
+                                    x: 8px;
+                                    width: parent.width - 16px;
+                                    height: 100%;
+                                    text <=> root.custom-exe-text;
+                                    color: #E6EDF3;
+                                    font-size: 10px;
+                                    single-line: true;
+                                    vertical-alignment: center;
+                                }
+                            }
+
+                            Rectangle {
+                                width: 120px;
+                                border-radius: 6px;
+                                background: #11141B;
+                                border-width: 1px;
+                                border-color: name-in.has-focus ? #2BFF88 : #262C39;
+
+                                if (root.custom-name-text == "") : Text {
+                                    x: 8px;
+                                    width: parent.width - 16px;
+                                    height: 100%;
+                                    text: "Etiqueta";
+                                    color: #4F5769;
+                                    font-size: 10px;
+                                    vertical-alignment: center;
+                                }
+
+                                name-in := TextInput {
+                                    x: 8px;
+                                    width: parent.width - 16px;
+                                    height: 100%;
+                                    text <=> root.custom-name-text;
+                                    color: #E6EDF3;
+                                    font-size: 10px;
+                                    single-line: true;
+                                    vertical-alignment: center;
+                                }
+                            }
+
+                            HudButton {
+                                width: 76px;
+                                height: 26px;
+                                label: "AGREGAR";
+                                active: true;
+                                clicked => { root.link-game-profile(exe-in.text, name-in.text); }
+                            }
+                        }
+
+                        HorizontalLayout {
+                            height: 26px;
+                            Rectangle { horizontal-stretch: 1; background: transparent; }
+                            HudButton {
+                                width: 94px;
+                                height: 26px;
+                                label: "CANCELAR";
+                                clicked => { root.link-modal-open = false; }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // =================================================================
+            // GUIDED 3-STEP XBOX GAME BAR WIZARD MODAL
+            // =================================================================
+            if (root.gamebar-wizard-open) : Rectangle {
+                width: 100%;
+                height: 100%;
+                background: #000000AA;
+
+                TouchArea {
+                    width: 100%;
+                    height: 100%;
+                    clicked => {}
+                }
+
+                Rectangle {
+                    width: 508px;
+                    height: 340px;
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    border-radius: 12px;
+                    background: #171B24;
+                    border-width: 1px;
+                    border-color: #2BFF88;
+
+                    VerticalLayout {
+                        padding: 16px;
+                        spacing: 10px;
+
+                        HorizontalLayout {
+                            height: 22px;
+                            Text {
+                                text: "ACTIVAR EN PANTALLA COMPLETA (SOLO 1 VEZ)";
+                                color: #2BFF88;
+                                font-size: 11px;
+                                font-weight: 700;
+                                letter-spacing: 0.9px;
+                                vertical-alignment: center;
+                                horizontal-stretch: 1;
+                            }
+                            HudButton {
+                                width: 24px;
+                                height: 22px;
+                                label: "×";
+                                clicked => { root.gamebar-wizard-open = false; }
+                            }
+                        }
+
+                        Rectangle {
+                            height: 54px;
+                            border-radius: 8px;
+                            background: #11141B;
+                            border-width: 1px;
+                            border-color: root.gamebar-installed ? #2BFF88 : #FF4D4D;
+
+                            HorizontalLayout {
+                                padding: 10px;
+                                spacing: 10px;
+
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    spacing: 3px;
+                                    Text {
+                                        text: root.gamebar-installed
+                                            ? "PASO 1 · XBOX GAME BAR LISTA (SIN GRABACIONES)"
+                                            : "PASO 1 · FALTA INSTALAR XBOX GAME BAR";
+                                        color: root.gamebar-installed ? #2BFF88 : #FF6B6B;
+                                        font-size: 10px;
+                                        font-weight: 700;
+                                    }
+                                    Text {
+                                        text: root.gamebar-installed
+                                            ? "ZeroCrosshair habilitó Win+G automáticamente sin grabar en segundo plano."
+                                            : "Tu Windows optimizado no trae Game Bar. Instalala gratis en 1 clic:";
+                                        color: #9BA3B4;
+                                        font-size: 9px;
+                                        wrap: word-wrap;
+                                    }
+                                }
+
+                                if (!root.gamebar-installed) : HudButton {
+                                    width: 120px;
+                                    height: 26px;
+                                    y: 4px;
+                                    label: "INSTALAR STORE";
+                                    active: true;
+                                    clicked => { root.install-gamebar-store(); }
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            height: 62px;
+                            border-radius: 8px;
+                            background: #11141B;
+                            border-width: 1px;
+                            border-color: root.gamebar-alive ? #2BFF88 : #262C39;
+
+                            HorizontalLayout {
+                                padding: 10px;
+                                spacing: 10px;
+
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    spacing: 3px;
+                                    Text {
+                                        text: root.gamebar-alive
+                                            ? "PASO 2 · WIDGET 'ZeroCrosshair HUD' DETECTADO"
+                                            : "PASO 2 · ABRÍ GAME BAR Y ELEGÍ 'ZeroCrosshair HUD'";
+                                        color: root.gamebar-alive ? #2BFF88 : #E6EDF3;
+                                        font-size: 10px;
+                                        font-weight: 700;
+                                    }
+                                    Text {
+                                        text: "En la barra superior tocá el Menú de widgets y activá 'ZeroCrosshair HUD' (incluye mira centrada + FPS en las 6 posiciones).";
+                                        color: #9BA3B4;
+                                        font-size: 9px;
+                                        wrap: word-wrap;
+                                    }
+                                }
+
+                                HudButton {
+                                    width: 120px;
+                                    height: 26px;
+                                    y: 8px;
+                                    label: "ABRIR GAME BAR";
+                                    active: !root.gamebar-alive;
+                                    clicked => { root.open-gamebar-overlay(); }
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            height: 68px;
+                            border-radius: 8px;
+                            background: #11141B;
+                            border-width: 1px;
+                            border-color: #262C39;
+
+                            VerticalLayout {
+                                padding: 10px;
+                                spacing: 4px;
+                                Text {
+                                    text: "PASO 3 · FIJÁ EL WIDGET Y ACTIVÁ EL ÍCONO MOUSE EN LA BARRA SUPERIOR";
+                                    color: #E6EDF3;
+                                    font-size: 10px;
+                                    font-weight: 700;
+                                }
+                                Text {
+                                    text: "1) Tocá el Pin en la esquina del widget. 2) En la BARRA SUPERIOR CENTRAL de Xbox Game Bar (al lado del reloj y ⚙), activá el ícono del Mouse (Clics a través). En escritorio se oculta solo para no bloquear clics.";
+                                    color: #9BA3B4;
+                                    font-size: 9px;
+                                    wrap: word-wrap;
+                                }
+                            }
+                        }
+
+                        HorizontalLayout {
+                            height: 28px;
+                            spacing: 8px;
+                            HudButton {
+                                width: 132px;
+                                height: 28px;
+                                label: "COMPROBAR ESTADO";
+                                clicked => { root.refresh-gamebar-status(); }
+                            }
+                            Text {
+                                horizontal-stretch: 1;
+                                min-width: 0px;
+                                text: root.gamebar-probe-msg;
+                                color: root.gamebar-alive ? #2BFF88 : #FF6B6B;
+                                font-size: 8.5px;
+                                font-weight: 700;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                            HudButton {
+                                width: 120px;
+                                height: 28px;
+                                label: root.gamebar-alive ? "LISTO · CERRAR" : "ENTENDIDO";
+                                active: root.gamebar-alive;
+                                clicked => { root.gamebar-wizard-open = false; }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

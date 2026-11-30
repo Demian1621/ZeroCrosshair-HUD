@@ -1,0 +1,11 @@
+/target
+*.msix
+*.pfx
+*.cer
+*.user
+*.suo
+profiles.json
+gamebar_widget/packages/
+gamebar_widget/x64/
+gamebar_widget/.vs/
+gamebar_widget/Generated Files/
